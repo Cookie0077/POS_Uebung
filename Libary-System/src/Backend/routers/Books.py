@@ -33,9 +33,21 @@ router = APIRouter(prefix="/books", tags=["books"])
 @cbv(router)
 class BookAPI:
     @router.get("/", response_model=list[BookCreate])
-    def get_books(self):
+    def get_books(self, q: str| None=None):
         data = getjsonData()
-        return data["books"]
+        books = data["books"]
+
+        if q is not None:
+            query_books = []
+            for book in books:
+                if q in book["title"]:
+                    query_books.append(book)
+                if q in book["author"]:
+                    query_books.append(book)
+                if q in book["isbn"]:
+                    query_books.append(book)
+            return query_books
+        return books
 
     @router.get("/{id}", response_model=BookCreate)
     def get_book(self, id: int):
