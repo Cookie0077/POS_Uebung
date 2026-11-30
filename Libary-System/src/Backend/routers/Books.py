@@ -1,13 +1,19 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi_utils.cbv import cbv
 import json
 from pydantic import BaseModel
+from pathlib import Path
 
+DB_FILE = Path("04-01_library_testdata_v2.json")
 
 def getjsonData():
-    with open("src/Backend/04-01_library_testdata_v2.json", "r") as f:
+    with open(DB_FILE, "r") as f:
         data = json.load(f)
     return data
+
+def save_db(data):
+    with open(DB_FILE, "w") as f:
+        json.dump(data, f, indent=4)
 
 
 class BookCreate(BaseModel):
@@ -36,25 +42,43 @@ class BookAPI:
         data = getjsonData()
         return data["books"][id]
 
-    @router.post("/", response_model=BookResponse)
-    def create_book(self, item:BookResponse):
-        data = getjsonData()
-        Book = BookResponse(id=data["books"][-1]["id"]+1,title=item.title, isbn=item.isbn, author=item.author,
-                          publisher=item.publisher,publishedYear=item.publishedYear, isAvailable=item.isAvailable)
-        data["books"].append(Book.model_dump())
 
-        with open("04-01_library_testdata_v2.json", "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, ensure_ascii=False)
-        return Book
+    @router.post("/", response_model=BookResponse)
+    def create_book(self, item: BookCreate):
+        data = getjsonData()
+        new_id = max(
+            (book["id"] for book in data["books"]),
+            default=0) + 1
+
+        book = BookResponse(
+            id=new_id,
+            isbn=item.isbn,
+            author=item.author,
+            publisher=item.publisher,
+            publishedYear=item.publishedYear,
+            isAvailable=item.isAvailable,
+            title=item.title,
+
+        )
+
+        data["books"].append(book.model_dump())
+
+        save_db(data)
+
+        return book
 
     @router.delete("/{id}", response_model=BookResponse)
     def delete_book(self, id: int):
-         data = getjsonData()
-         data["books"].pop(id)
-         with open("04-01_library_testdata_v2.json", "w", encoding="utf-8") as f:
-             json.dump(data, f, indent=4, ensure_ascii=False)
+        data = getjsonData()
 
-         return {"message": f"Book deleted with {id}"}
+        for index, book in enumerate(data["books"]):
+            if book["id"] == id:
+                deleted_book = data["books"].pop(index)
+                save_db(data)
+                return deleted_book
+
+        raise HTTPException(status_code=404, detail="Book not found")
+
 
 
 
